@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Flashcards — Programa ISA</title>
+    <style>
+      :root{font-family:Inter,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial;}
+      body{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;margin:0;padding:24px;background:#f4f6f8;color:#111}
+      h1{margin:0 0 16px}
+      .controls{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+      .card{width:min(720px,90vw);height:320px;background:white;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,0.08);display:flex;align-items:center;justify-content:center;padding:20px;text-align:center;font-size:20px;cursor:pointer;transition:transform .25s}
+      .card.flipped{transform:rotateY(180deg)}
+      .meta{margin-top:12px;color:#555}
+      button{background:#0366d6;color:white;border:none;padding:8px 12px;border-radius:6px;cursor:pointer}
+      select,input{padding:8px;border-radius:6px;border:1px solid #ccd}
+      .nav{display:flex;gap:8px;align-items:center}
+      .small{padding:6px 8px;font-size:14px}
+    </style>
+  </head>
+  <body>
+    <h1>Flashcards — Programa ISA</h1>
+    <div class="controls">
+      <div class="nav">
+        <button id="prev">◀ Anterior</button>
+        <button id="next">Próximo ▶</button>
+      </div>
+      <button id="flip" class="small">Virar</button>
+      <button id="shuffle" class="small">Embaralhar</button>
+      <label>Categoria:
+        <select id="category">
+          <option value="all">Todas</option>
+        </select>
+      </label>
+      <label>Nível:
+        <select id="level">
+          <option value="all">Todos</option>
+          <option value="Iniciante">Iniciante</option>
+          <option value="Intermediário">Intermediário</option>
+        </select>
+      </label>
+      <label>Buscar:
+        <input id="q" placeholder="texto..." />
+      </label>
+    </div>
+
+    <div id="card" class="card" tabindex="0">Carregando...</div>
+    <div class="meta" id="meta"></div>
+
+    <script>
+      let cards = [];
+      let idx = 0;
+      let filtered = [];
+      const cardEl = document.getElementById('card');
+      const metaEl = document.getElementById('meta');
+      const categorySel = document.getElementById('category');
+      const levelSel = document.getElementById('level');
+      const qInput = document.getElementById('q');
+
+      async function load(){
+        const res = await fetch('cards.json');
+        cards = await res.json();
+        populateCategory();
+        applyFilter();
+        render();
+      }
+
+      function populateCategory(){
+        const cats = Array.from(new Set(cards.map(c=>c.category)));
+        for(const c of cats){
+          const o = document.createElement('option'); o.value=c; o.textContent=c; categorySel.appendChild(o);
+        }
+      }
+
+      function applyFilter(){
+        const cat = categorySel.value;
+        const lvl = levelSel.value;
+        const q = qInput.value.trim().toLowerCase();
+        filtered = cards.filter(c=> (cat==='all'||c.category===cat) && (lvl==='all'||c.level===lvl) && (q===''||c.front.toLowerCase().includes(q)||c.back.toLowerCase().includes(q)) );
+        if(filtered.length===0){ cardEl.textContent='Nenhum cartão encontrado'; metaEl.textContent=''; return; }
+        idx = Math.min(idx, filtered.length-1);
+      }
+
+      function render(){
+        if(filtered.length===0){ return; }
+        const current = filtered[idx];
+        cardEl.dataset.id = current.id;
+        cardEl.classList.remove('flipped');
+        cardEl.innerHTML = `<div><strong>${current.front}</strong></div>`;
+        metaEl.textContent = `Cartão ${idx+1}/${filtered.length} — Categoria: ${current.category} — Nível: ${current.level}`;
+      }
+
+      document.getElementById('next').addEventListener('click',()=>{ if(filtered.length===0) return; idx=(idx+1)%filtered.length; render(); });
+      document.getElementById('prev').addEventListener('click',()=>{ if(filtered.length===0) return; idx=(idx-1+filtered.length)%filtered.length; render(); });
+      document.getElementById('flip').addEventListener('click',()=>flip());
+      document.getElementById('shuffle').addEventListener('click',()=>{ shuffle(); render(); });
+      cardEl.addEventListener('click',()=>flip());
+      cardEl.addEventListener('keydown',(e)=>{ if(e.key==='ArrowRight') document.getElementById('next').click(); if(e.key==='ArrowLeft') document.getElementById('prev').click(); if(e.key===' ') flip(); });
+      categorySel.addEventListener('change',()=>{ applyFilter(); render(); });
+      levelSel.addEventListener('change',()=>{ applyFilter(); render(); });
+      qInput.addEventListener('input',()=>{ applyFilter(); render(); });
+
+      function flip(){
+        if(filtered.length===0) return;
+        const current = filtered[idx];
+        if(cardEl.classList.toggle('flipped')){
+          cardEl.innerHTML = `<div>${current.back}</div>`;
+        } else {
+          cardEl.innerHTML = `<div><strong>${current.front}</strong></div>`;
+        }
+      }
+
+      function shuffle(){
+        for(let i=cards.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[cards[i],cards[j]]=[cards[j],cards[i]]}
+        applyFilter(); idx=0;
+      }
+
+      load().catch(e=>{ cardEl.textContent='Erro ao carregar cartões'; console.error(e); });
+    </script>
+  </body>
+</html>
